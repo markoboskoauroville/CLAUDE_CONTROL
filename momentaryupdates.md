@@ -9,3 +9,15 @@
 
 16.11.2026, Marko: "Please fix this Claude pausing and running thing. At the top I need to have Claude running, Claude paused. So I understand what's running, what's paused. Now I don't know what's running, what's paused. It's so stupid."
 **Status:** saved first; v4: words "CLAUDE ▶ RUNNING" / "CLAUDE ❚❚ PAUSED" plus any differing tool ("· MACRO ❚❚ PAUSED"), item forced visible, menu with per-thing Pause/Resume.
+
+5.12.2026, Marko: "my connection is coming on and offline; Claude Control Mantra is automatically going into pause; system in a mess from the first session."
+**Status:** saved first; root cause and guards in v8 (LESSONS 5.12.2026).
+
+5.12.2026, Marko: "Claude Control should recognize all sessions running and I can pause individual session or pause all."
+**Status:** saved first; building in v8 (session list with names in the menu, per-session Pause/Resume, `claudectl pause|resume <pid|name>`, `claudectl list [--json]`).
+
+5.12.2026, Marko: "again some strange characters are appearing at the bottom of the iTerm"
+**Status:** saved first; v8 (the shell above a session is held during a pause, so the terminal never goes back to the prompt and echoes mouse reports).
+
+5.12.2026, Marko (relayed): Queen is retired; never use or restart it.
+**Status:** saved first; v8 skips any tool named Queen and never calls its API.
