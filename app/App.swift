@@ -3,7 +3,7 @@
 // which is called Claude Control. And I can pause all the tasks which are happening and also resume them. Play pause button, simple."
 import AppKit
 
-let VERSION = 5
+let VERSION = 6
 let APP_NAME = "Claude Control (Mantra)"
 
 @main
@@ -59,8 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.checkAtStart()
     }
 
-    // any click is the one play/pause (v5, 5.12.2026: no menu, no tool segments)
+    // a left click is the one play/pause; right click or option-click: only Restart and Quit (v6, 5.12.2026)
     @objc func clicked(_ s: NSStatusBarButton) {
+        let e = NSApp.currentEvent
+        if e?.type == .rightMouseUp || e?.modifierFlags.contains(.option) == true { showMenu(); return }
         toggle()
     }
 
@@ -81,6 +83,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for t in tools { l.append("\(t.name): \(t.state.uppercased())") }
         if paused, let sc = since { l.append("Paused \(Int(Date().timeIntervalSince1970 - sc) / 60) min") }
         return l
+    }
+    private func showMenu() {
+        let m = NSMenu()
+        let r = NSMenuItem(title: "Restart (picks up a new update)", action: #selector(restart), keyEquivalent: "r"); r.target = self; m.addItem(r)
+        let q = NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"); q.target = self; m.addItem(q)
+        item.menu = m
+        item.button?.performClick(nil)
+        item.menu = nil
+    }
+    @objc func restart() {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; open -a '/Applications/\(APP_NAME).app'"]
+        try? p.run()
+        NSApp.terminate(nil)
     }
     @objc func quit() { NSApp.terminate(nil) }
 
