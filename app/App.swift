@@ -3,7 +3,7 @@
 // which is called Claude Control. And I can pause all the tasks which are happening and also resume them. Play pause button, simple."
 import AppKit
 
-let VERSION = 6
+let VERSION = 7
 let APP_NAME = "Claude Control (Mantra)"
 
 @main
@@ -123,9 +123,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let long = paused && since.map { Date().timeIntervalSince1970 - $0 > Core.warnAfter } == true
         let green = NSColor(red: 0.2, green: 0.82, blue: 0.48, alpha: 1), amber = NSColor(red: 1, green: 0.72, blue: 0.2, alpha: 1)
         let seg: [(String, NSColor)]
-        if n == 0 { seg = [("CLAUDE NO SESSION", NSColor(white: 0.7, alpha: 1))] }
-        else if sessionsPaused { seg = [("CLAUDE ❚❚ PAUSED" + (long ? " !" : ""), amber)] }
-        else { seg = [("CLAUDE ▶ RUNNING", green)] }
+        if n == 0 { seg = [("▶", NSColor(white: 0.7, alpha: 1))] }
+        else if sessionsPaused { seg = [("❚❚" + (long ? "!" : ""), amber)] }
+        else { seg = [("▶", green)] }
         band.segments = seg
         guard let button = item.button else { return }
         let w = band.wantedWidth

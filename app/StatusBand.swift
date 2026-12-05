@@ -50,6 +50,7 @@ final class StatusBand: NSView {
         for (t, c) in segments { att.append(NSAttributedString(string: t, attributes: [.font: font, .foregroundColor: c])) }
         let sz = att.size()
         att.draw(at: NSPoint(x: left, y: (band.height - 3 - sz.height) / 2))
+        guard meterDB != nil else { return }      // Claude Control v7: no meter, no hairline, only the symbol
         // the hairline meter on the bottom edge (flipped view: bottom = maxY)
         let track = NSRect(x: band.minX + 7, y: band.maxY - 3, width: max(0, band.width - 14), height: 2)
         guard track.width > 4 else { return }
