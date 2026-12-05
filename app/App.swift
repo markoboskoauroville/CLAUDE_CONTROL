@@ -3,7 +3,7 @@
 // which is called Claude Control. And I can pause all the tasks which are happening and also resume them. Play pause button, simple."
 import AppKit
 
-let VERSION = 4
+let VERSION = 5
 let APP_NAME = "Claude Control (Mantra)"
 
 @main
@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         HoverCard.attach(to: item) { [weak self] in
             guard let self else { return HoverCard.Content(name: "Claude Control (Mantra)", what: "", state: "") }
-            let lines = self.stateLines()
+            let lines = [self.stateLines()[0]]
             return HoverCard.Content(name: "Claude Control (Mantra)", what: "Pauses and resumes all Claude Code sessions and tools",
                 state: self.sessionsPaused ? "CLAUDE PAUSED" : (self.sessions.isEmpty ? "NO CLAUDE SESSION" : "CLAUDE RUNNING"),
                 stateColor: self.sessionsPaused ? .systemOrange : .systemGreen, lines: lines)
@@ -59,10 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.checkAtStart()
     }
 
-    // a left click is the play/pause; right click or option-click opens the small menu
+    // any click is the one play/pause (v5, 5.12.2026: no menu, no tool segments)
     @objc func clicked(_ s: NSStatusBarButton) {
-        let e = NSApp.currentEvent
-        if e?.type == .rightMouseUp || e?.modifierFlags.contains(.option) == true { showMenu(); return }
         toggle()
     }
 
@@ -83,42 +81,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for t in tools { l.append("\(t.name): \(t.state.uppercased())") }
         if paused, let sc = since { l.append("Paused \(Int(Date().timeIntervalSince1970 - sc) / 60) min") }
         return l
-    }
-    @objc func menuClaude() { work { if self.sessionsPaused { _ = Core.resumeSessions() } else { _ = Core.pauseSessions() } } }
-    @objc func menuTool(_ s: NSMenuItem) {
-        guard let n = s.representedObject as? String, let t = tools.first(where: { $0.name == n }) else { return }
-        work { t.state == "paused" ? Core.resumeTool(n) : Core.pauseTool(n) }
-    }
-    private func showMenu() {
-        let m = NSMenu()
-        let n = sessions.count
-        m.addItem(withTitle: stateLines()[0], action: nil, keyEquivalent: "")
-        if n > 0 { let i = NSMenuItem(title: sessionsPaused ? "   Resume Claude" : "   Pause Claude", action: #selector(menuClaude), keyEquivalent: ""); i.target = self; m.addItem(i) }
-        for t in tools {
-            m.addItem(withTitle: "\(t.name): \(t.state.uppercased())", action: nil, keyEquivalent: "")
-            if t.state != "unreachable" {
-                let i = NSMenuItem(title: t.state == "paused" ? "   Resume \(t.name)" : "   Pause \(t.name)", action: #selector(menuTool(_:)), keyEquivalent: "")
-                i.target = self; i.representedObject = t.name; m.addItem(i)
-            }
-        }
-        if paused, let s = since, Date().timeIntervalSince1970 - s > Core.warnAfter {
-            m.addItem(.separator())
-            m.addItem(withTitle: "Paused over 10 min: API connections may time out;", action: nil, keyEquivalent: "")
-            m.addItem(withTitle: "sessions will retry or report errors.", action: nil, keyEquivalent: "")
-        }
-        m.addItem(.separator())
-        let p = NSMenuItem(title: "Pause all", action: #selector(doPause), keyEquivalent: ""); p.target = self; m.addItem(p)
-        let r = NSMenuItem(title: "Resume all", action: #selector(doResume), keyEquivalent: ""); r.target = self; m.addItem(r)
-        if n > 0 {
-            m.addItem(.separator())
-            m.addItem(withTitle: "Claude Code sessions", action: nil, keyEquivalent: "")
-            for s in sessions { m.addItem(withTitle: "   \(s.paused ? "PAUSED" : "RUNNING")  \((s.folder as NSString).lastPathComponent)  ·  \(s.procs)", action: nil, keyEquivalent: "") }
-        }
-        m.addItem(.separator())
-        let q = NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"); q.target = self; m.addItem(q)
-        item.menu = m
-        item.button?.performClick(nil)
-        item.menu = nil
     }
     @objc func quit() { NSApp.terminate(nil) }
 
@@ -144,21 +106,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let n = sessions.count
         let long = paused && since.map { Date().timeIntervalSince1970 - $0 > Core.warnAfter } == true
         let green = NSColor(red: 0.2, green: 0.82, blue: 0.48, alpha: 1), amber = NSColor(red: 1, green: 0.72, blue: 0.2, alpha: 1)
-        var seg: [(String, NSColor)]
+        let seg: [(String, NSColor)]
         if n == 0 { seg = [("CLAUDE NO SESSION", NSColor(white: 0.7, alpha: 1))] }
         else if sessionsPaused { seg = [("CLAUDE ❚❚ PAUSED" + (long ? " !" : ""), amber)] }
         else { seg = [("CLAUDE ▶ RUNNING", green)] }
-        let claudePaused = n > 0 && sessionsPaused
-        for t in tools where t.state != "unreachable" && (n == 0 ? t.state == "paused" : (t.state == "paused") != claudePaused) {
-            seg.append((" · ", NSColor(white: 0.7, alpha: 1)))
-            seg.append(t.state == "paused" ? ("\(Core.shortName(t.name)) ❚❚ PAUSED", amber) : ("\(Core.shortName(t.name)) ▶ RUNNING", green))
-        }
         band.segments = seg
         guard let button = item.button else { return }
         let w = band.wantedWidth
         if abs(item.length - (w + 6)) > 0.5 { item.length = w + 6 }
         let h = max(18, button.bounds.height - 4)
         band.frame = NSRect(x: 3, y: (button.bounds.height - h) / 2, width: w, height: h)
-        button.toolTip = sessionsPaused ? "Paused. Click to resume all." : "Click to pause all Claude Code sessions and tools. Right click: menu."
+        button.toolTip = sessionsPaused ? "Paused. Click to resume." : "Click to pause Claude."
     }
 }
