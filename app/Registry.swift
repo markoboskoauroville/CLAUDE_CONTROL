@@ -32,6 +32,7 @@ enum Reg {
     static let lock = NSLock()
     static var lastWrite: Double = 0
     static var pathCache: [String: String] = [:]
+    static var lastScan: [String: Double] = [:]
 
     /// When this Mac was started. A session last seen alive before that died with the machine.
     static let bootTime: Double = {
@@ -84,11 +85,13 @@ enum Reg {
             if e.state == "parked" && e.pid == t.root.pid {          // it was told to stop and has not gone yet
                 e.seen = now
             } else {
+                let was = e.status
                 e.pid = t.root.pid; e.cwd = folder; e.name = name; e.args = flags(t.root.cmd); e.status = status
-                e.state = "live"; e.ended = nil; e.seen = now
-                if e.changed != upd || e.lastPrompt == nil {
+                e.state = "live"; e.ended = nil; e.seen = now; e.changed = upd
+                // the transcript is read only when a new prompt went in (waiting -> working), or when none is known yet (once a minute)
+                if (status == "busy" && was != "busy") || (e.lastPrompt == nil && now - (lastScan[id] ?? 0) > 60) {
+                    lastScan[id] = now
                     if let p = lastPrompt(id) { e.lastPrompt = p }
-                    e.changed = upd
                 }
             }
             if let at { reg[at] = e } else { reg.append(e) }
@@ -140,10 +143,16 @@ enum Reg {
         guard let path = transcript(id), let fh = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? fh.close() }
         let size = (try? fh.seekToEnd()) ?? 0
-        let take: UInt64 = 400_000
-        try? fh.seek(toOffset: size > take ? size - take : 0)
-        guard let data = try? fh.readToEnd() else { return nil }
-        let text = String(decoding: data, as: UTF8.self)
+        // a prompt can lie far back behind tool results and pictures: look at the last 1 MB, then 6, then 30
+        for take in [UInt64(1_000_000), 6_000_000, 30_000_000] {
+            try? fh.seek(toOffset: size > take ? size - take : 0)
+            guard let data = try? fh.readToEnd() else { return nil }
+            if let p = promptIn(String(decoding: data, as: UTF8.self)) { return p }
+            if size <= take { break }
+        }
+        return nil
+    }
+    static func promptIn(_ text: String) -> String? {
         for line in text.split(separator: "\n").reversed() {
             guard line.contains("\"type\":\"user\"") else { continue }
             guard let j = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any], (j["type"] as? String) == "user" else { continue }
