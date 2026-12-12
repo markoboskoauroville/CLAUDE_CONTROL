@@ -34,7 +34,11 @@ struct Session {
     let since: Double?        // when the pause was asked, or when the stop was first seen
     let detached: Bool        // it has a terminal but is not that terminal's foreground job: it needs `fg` in its tab
     let typing: Bool          // the terminal that last received typing
+    let sid: String           // Claude Code's session id (the conversation), "" when unknown
+    let status: String        // Claude Code's own word: busy | idle | ...
+    let soft: String          // the clean pause: "" | "asked" | "holding"
     var isStopped: Bool { state != "running" }
+    var isPaused: Bool { isStopped || !soft.isEmpty }
 }
 
 enum Core {
@@ -329,8 +333,11 @@ enum Core {
             if state == "paused" { by = entry?.by; since = entry?.since }
             if state == "stopped" { since = seen[String(t.root.pid)] }
             let typing = typed > 0 && typed == newest && now - typed < 900
+            let j = sessionFile(t.root.pid)
+            let sid = (j?["sessionId"] as? String) ?? ""
             return Session(pid: t.root.pid, name: name, folder: folder, tty: t.root.tty, procs: t.members.count, stoppedProcs: stoppedN,
-                           state: state, by: by, since: since, detached: t.detached, typing: typing)
+                           state: state, by: by, since: since, detached: t.detached, typing: typing,
+                           sid: sid, status: (j?["status"] as? String) ?? "", soft: Reg.softState(sid))
         }
     }
 
@@ -483,6 +490,9 @@ enum Core {
             l += "  NOT paused here"
             if let t = s.since { l += ", seen stopped since " + clock(t) }
         }
+        if s.soft == "holding" { l += "  HELD AT A STEP (clean pause)" }
+        if s.soft == "asked" { l += "  clean pause asked: holds at its next step" }
+        if s.state == "running" && s.soft.isEmpty && !s.status.isEmpty { l += "  " + (s.status == "busy" ? "working" : (s.status == "idle" ? "waiting for you" : s.status)) }
         if s.detached { l += "  NEEDS fg IN ITS TAB" }
         if s.typing { l += "  (last typed in)" }
         return l
@@ -503,7 +513,8 @@ enum Core {
     static func listJSON() -> String {
         let arr: [[String: Any]] = (sessions() ?? []).map { s in
             var d: [String: Any] = ["pid": Int(s.pid), "name": s.name, "folder": s.folder, "tty": s.tty, "state": s.state,
-                                    "processes": s.procs, "stopped": s.stoppedProcs, "needs_fg": s.detached, "last_typed_in": s.typing]
+                                    "processes": s.procs, "stopped": s.stoppedProcs, "needs_fg": s.detached, "last_typed_in": s.typing,
+                                    "session_id": s.sid, "status": s.status, "clean_pause": s.soft]
             if let b = s.by { d["by"] = b }
             if let t = s.since { d["since"] = Int(t) }
             return d
@@ -514,11 +525,19 @@ enum Core {
 }
 
 enum CLI {
-    static let words = ["pause", "resume", "status", "list", "watchdog"]
+    static let words = ["pause", "resume", "status", "list", "watchdog", "sessions", "reopen", "park", "forget"]
     static func run(_ a: [String]) -> Int32 {
         let by = Core.ownSessionRoot() != nil ? "agent" : "marko"       // typed by him in a plain terminal, or run by a session
-        let target = a.count > 2 && !a[2].hasPrefix("--") ? a[2] : nil
+        let target = a.dropFirst(2).first { !$0.hasPrefix("--") }
         switch a[1] {
+        case "pause" where a.contains("--clean"):        // held by the hook at the next step, nothing frozen
+            guard Reg.hookInstalled else { print("the clean pause needs the PreToolUse hook in ~/.claude/settings.json"); return 1 }
+            if let t = target {
+                let (s, err) = Core.find(t)
+                guard let s else { print(err); return 1 }
+                guard !s.sid.isEmpty else { print("\(s.name): no session id known"); return 1 }
+                Reg.softSet(s.sid); print("\(s.name): clean pause asked, it holds at its next step")
+            } else { Reg.softSet(nil); print("clean pause asked for every session: each holds at its next step") }
         case "pause":
             if let t = target {
                 let (s, err) = Core.find(t)
@@ -530,16 +549,40 @@ enum CLI {
             if let t = target {
                 let (s, err) = Core.find(t)
                 guard let s else { print(err); return 1 }
+                if !s.sid.isEmpty { Reg.softClear(s.sid) }
                 let (n, notes) = Core.resumeSessions(only: [s.pid])
                 print((["\(s.name) (pid \(s.pid)): \(n) process(es) continued"] + notes).joined(separator: "\n"))
-            } else { print(Core.resumeAll()) }
+            } else { Reg.softClear(nil); print(Core.resumeAll()) }
         case "status": print(Core.statusText())
+        case "sessions":                                   // what can be brought back, and what was closed
+            let reg = Core.scan().map { Reg.sync($0) } ?? Reg.load()
+            let r = Reg.resumable(reg), c = Reg.closed(reg)
+            print("TO BRING BACK: \(r.count)"); for e in r { print(Reg.line(e)) }
+            print("CLOSED: \(c.count)"); for e in c { print(Reg.line(e)) }
+        case "reopen":                                     // claudectl reopen [all | part of a name | session id]
+            let reg = Core.scan().map { Reg.sync($0) } ?? Reg.load()
+            var list = Reg.resumable(reg)
+            if let t = target, t != "all" {
+                let w = t.lowercased()
+                list = reg.filter { $0.state != "live" && ($0.id == t || $0.name.lowercased().contains(w)) }
+            }
+            if list.isEmpty { print("nothing to bring back"); return 1 }
+            for n in Reg.reopen(list) { print(n) }
+            print("\(list.count) session(s) sent to iTerm")
+        case "park":                                       // stop every session, keep them to be continued (no shutdown from here)
+            if by == "agent" { print("park is Marko's: a session does not stop the others"); return 1 }
+            let (n, left) = Reg.park()
+            print("\(n) session(s) stopped and kept. Bring them back with: claudectl reopen all")
+            for l in left { print("still running: \(l)") }
+        case "forget":
+            let reg = Reg.load()
+            Reg.setState(Set(reg.filter { $0.state != "live" }.map { $0.id }), nil); print("forgotten")
         case "list":
             if a.contains("--json") { print(Core.listJSON()) }
             else if let ss = Core.sessions() { print(Core.summary(ss)); for s in ss { print(Core.line(s)) } }
             else { print("UNKNOWN: ps did not answer"); return 1 }
         case "watchdog": for n in Core.watchdog() { print(n) }
-        default: print("claudectl pause [pid|name] | resume [pid|name] | status | list [--json]")
+        default: print("claudectl pause [pid|name] [--clean] | resume [pid|name] | status | list [--json] | sessions | reopen [all|name|id] | park | forget")
         }
         return 0
     }

@@ -26,6 +26,7 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSUIElement</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>Claude Control opens iTerm tabs to bring your Claude Code sessions back, and shuts the Mac down when you ask for it.</string>
 </dict></plist>
 PL
 I=build/AppIcon.iconset; mkdir -p $I
