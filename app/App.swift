@@ -3,7 +3,7 @@
 // which is called Claude Control. And I can pause all the tasks which are happening and also resume them. Play pause button, simple."
 import AppKit
 
-let VERSION = 10
+let VERSION = 11
 let APP_NAME = "Claude Control (Mantra)"
 
 @main
@@ -55,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 state: self.sessions.isEmpty ? (self.pending.isEmpty ? "NO CLAUDE SESSION" : "\(self.pending.count) TO BRING BACK") : (self.anyStopped ? "CLAUDE PAUSED" : "CLAUDE RUNNING"),
                 stateColor: self.anyStopped ? .systemOrange : .systemGreen, lines: self.stateLines())
         }
+        // v11: a restart or shut down keeps every open session to be resumed (the shutdown kills them; that is not "closed")
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: nil) { _ in
+            Reg.markShutdown()
+        }
         refresh()        // the first look is also the self-check: sessions found stopped with nobody having asked are named and continued
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.refresh() }
         Updater.checkAtStart()
@@ -83,7 +87,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     @objc func reopenOne(_ m: NSMenuItem) { guard let e = entry(m) else { return }; work { self.say(Reg.reopen([e])) } }
-    @objc func reopenAll() { let l = pending; work { self.say(Reg.reopen(l)) } }
+    @objc func reopenAll() {
+        let l = pending.filter { e in !sessions.contains { $0.sid == e.id } }
+        work { self.say(Reg.reopen(l)); if !l.isEmpty { self.say(["RESUME SESSIONS: \(l.count) sent to iTerm: " + l.map { $0.name }.joined(separator: ", ")]) } }
+    }
     @objc func forgetOne(_ m: NSMenuItem) { guard let e = entry(m) else { return }; work { Reg.setState([e.id], nil) } }
     @objc func forgetAll() { let ids = Set(registry.filter { $0.state != "live" }.map { $0.id }); work { Reg.setState(ids, nil) } }
 
@@ -166,6 +173,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let m = NSMenu()
         m.autoenablesItems = false
         let hook = Reg.hookInstalled
+        // v11 (Marko, 13.12.2026): the FIRST item. One click opens every session that was open before the restart, each in
+        // its own iTerm tab, in its own folder, with `claude --resume <id> "resume sessions"`: as if we did not restart.
+        let back = pending.filter { e in !sessions.contains { $0.sid == e.id } }
+        let rs = NSMenuItem(title: back.isEmpty ? "RESUME SESSIONS  (nothing to reopen)" : "RESUME SESSIONS  (\(back.count) to reopen in iTerm)",
+                            action: #selector(reopenAll), keyEquivalent: "")
+        rs.target = self; rs.isEnabled = !back.isEmpty
+        rs.attributedTitle = NSAttributedString(string: rs.title, attributes: [.font: NSFont.boldSystemFont(ofSize: 14)])
+        m.addItem(rs)
+        for e in back.prefix(12) { add(m, "      " + e.name + "  ·  " + (e.cwd as NSString).lastPathComponent, nil) }
+        let day = Date().timeIntervalSince1970 - 12 * 3600
+        let done = registry.filter { ($0.reopened ?? 0) > day && ($0.state == "live" || $0.state == "reopening") }
+        if !done.isEmpty { add(m, "Reopened " + Core.clock(done.map { $0.reopened! }.max()!) + ": " + done.map { $0.name }.joined(separator: ", "), nil) }
+        m.addItem(.separator())
         add(m, Core.summary(sessions) + (pending.isEmpty ? "" : " · \(pending.count) to bring back"), nil)
         for s in sessions {
             let i = NSMenuItem(title: (s.isPaused ? "❚❚  " : "▶  ") + label(s), action: nil, keyEquivalent: "")
@@ -185,11 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             add(m, "Freeze all now", #selector(freezeAll), on: sessions.contains { !$0.isStopped })
             add(m, "Resume all", #selector(doResume), on: anyStopped)
         }
-        let back = pending
         if !back.isEmpty {
             m.addItem(.separator())
-            add(m, "TO BRING BACK (stopped by a restart, or kept)", nil)
-            add(m, back.count == 1 ? "Bring back the session in iTerm" : "Bring back all \(back.count) sessions in iTerm", #selector(reopenAll))
+            add(m, "TO BRING BACK one by one (stopped by a restart, or kept)", nil)
             for e in back { addEntry(m, e) }
         }
         let old = Reg.closed(registry) + registry.filter { $0.state == "reopening" }

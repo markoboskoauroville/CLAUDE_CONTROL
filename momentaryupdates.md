@@ -21,3 +21,6 @@
 
 5.12.2026, Marko (relayed): Queen is retired; never use or restart it.
 **Status:** saved first; v8 skips any tool named Queen and never calls its API.
+
+13.12.2026, Marko: "With our application, which is still not finished, at the top, Claude Control (Mantra) is not finished with features. Last I requested an update, this, and I'm going to click on that icon. There will be the first button, a resume session, and then it's going to open Claude in iTerm and start everything as we didn't restart. It needs to do as we didn't restart."
+**Status:** saved first; v11: RESUME SESSIONS is the first menu item; each session reopens in its own iTerm tab and folder with `claude --resume <id> "resume sessions"`; a shutdown/restart keeps every open session to be resumed.

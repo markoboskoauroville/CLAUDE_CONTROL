@@ -525,7 +525,7 @@ enum Core {
 }
 
 enum CLI {
-    static let words = ["pause", "resume", "status", "list", "watchdog", "sessions", "reopen", "park", "forget"]
+    static let words = ["pause", "resume", "status", "list", "watchdog", "sessions", "reopen", "park", "forget", "mark-restart", "command"]
     static func run(_ a: [String]) -> Int32 {
         let by = Core.ownSessionRoot() != nil ? "agent" : "marko"       // typed by him in a plain terminal, or run by a session
         let target = a.dropFirst(2).first { !$0.hasPrefix("--") }
@@ -574,6 +574,11 @@ enum CLI {
             let (n, left) = Reg.park()
             print("\(n) session(s) stopped and kept. Bring them back with: claudectl reopen all")
             for l in left { print("still running: \(l)") }
+        case "mark-restart":                               // what the app does when macOS shuts down (tests: CLAUDECTL_TESTDIR)
+            Reg.markShutdown(); print("every open session is kept to be resumed")
+        case "command":                                    // the exact line RESUME SESSIONS writes into iTerm, per session
+            let reg = Core.scan().map { Reg.sync($0) } ?? Reg.load()
+            for e in reg where e.state != "ended" { print("\(e.state)  \(e.name)\n  " + Reg.command(e)) }
         case "forget":
             let reg = Reg.load()
             Reg.setState(Set(reg.filter { $0.state != "live" }.map { $0.id }), nil); print("forgotten")

@@ -24,6 +24,7 @@ struct Entry: Codable, Equatable {
     var lastPrompt: String?
     var changed: Double?      // Claude Code's updatedAt when the last prompt was read
     var ended: Double?
+    var reopened: Double?     // v11: when RESUME SESSIONS last sent it to iTerm
 }
 
 enum Reg {
@@ -33,6 +34,9 @@ enum Reg {
     static var lastWrite: Double = 0
     static var pathCache: [String: String] = [:]
     static var lastScan: [String: Double] = [:]
+    /// v11: set when macOS says it is shutting down or restarting. Until then the registry stops following ps, so sessions
+    /// killed by the shutdown are kept as "interrupted" (to be resumed), never written down as "ended".
+    static var frozenUntil: Double = 0
 
     /// When this Mac was started. A session last seen alive before that died with the machine.
     static let bootTime: Double = {
@@ -54,15 +58,32 @@ enum Reg {
         lastWrite = Date().timeIntervalSince1970
     }
 
-    /// --model and --add-dir as the session was started. Nothing else is carried over.
+    /// --model, --add-dir and --permission-mode as the session was started. Nothing else is carried over, and nothing
+    /// that skips permission prompts (bypassPermissions, --dangerously-skip-permissions) is ever carried or added.
     static func flags(_ cmd: String) -> [String] {
         let t = cmd.split(separator: " ").map(String.init)
         var out: [String] = [], i = 1
         while i < t.count {
-            if ["--model", "--add-dir"].contains(t[i]), i + 1 < t.count, !t[i + 1].hasPrefix("-") { out += [t[i], t[i + 1]]; i += 2; continue }
+            if ["--model", "--add-dir", "--permission-mode"].contains(t[i]), i + 1 < t.count, !t[i + 1].hasPrefix("-") {
+                if !(t[i] == "--permission-mode" && t[i + 1] == "bypassPermissions") { out += [t[i], t[i + 1]] }
+                i += 2; continue
+            }
             i += 1
         }
         return out
+    }
+
+    /// v11: macOS is shutting down or restarting. Every session alive now, and any that ended in the last 2 minutes (iTerm
+    /// may have been closed first), is kept to be resumed; the registry then stops following ps for 5 minutes.
+    static func markShutdown() {
+        lock.lock(); defer { lock.unlock() }
+        let now = Date().timeIntervalSince1970
+        frozenUntil = now + 300
+        var reg = load()
+        for i in reg.indices where reg[i].state == "live" || reg[i].state == "reopening" || (reg[i].state == "ended" && now - reg[i].seen < 120) {
+            reg[i].state = "interrupted"; reg[i].ended = now
+        }
+        save(reg)
     }
 
     /// Brings the registry level with what runs now. Called every few seconds; writes only when something changed.
@@ -70,6 +91,7 @@ enum Reg {
     static func sync(_ trees: [Core.Tree]) -> [Entry] {
         lock.lock(); defer { lock.unlock() }
         var reg = load()
+        if Date().timeIntervalSince1970 < frozenUntil { return reg }       // shutting down: what was open stays as it was
         let before = reg
         let now = Date().timeIntervalSince1970
         var liveIds = Set<String>()
@@ -123,7 +145,7 @@ enum Reg {
         var reg = load()
         let now = Date().timeIntervalSince1970
         if let state {
-            for i in reg.indices where ids.contains(reg[i].id) { reg[i].state = state; reg[i].ended = now }
+            for i in reg.indices where ids.contains(reg[i].id) { reg[i].state = state; reg[i].ended = now; if state == "reopening" { reg[i].reopened = now } }
         } else { reg.removeAll { ids.contains($0.id) } }
         save(reg)
     }
@@ -213,19 +235,32 @@ enum Reg {
 
     // ------------------------------------------------------------ bringing a session back, in iTerm
     static func shq(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-    static let continueWords = "This session was stopped in the middle of work (the computer was shut down or the session ended). First check the real state of what you were doing, then continue where you stopped."
+    /// v11 (Marko, 13.12.2026: "start everything as we didn't restart"): every session starts with this first prompt;
+    /// ~/Developer/claude-code/RESUME_SESSIONS.md tells a session what it means. Given on the command line, never typed
+    /// into a running session. The prompt stands right after the id, before --add-dir (which takes several values).
+    static let resumePrompt = ProcessInfo.processInfo.environment["CLAUDECTL_RESUME_PROMPT"] ?? "resume sessions"
     static func command(_ e: Entry) -> String {
-        var c = "cd \(shq(e.cwd)) && claude --resume \(e.id)"
+        var c = "cd \(shq(e.cwd)) && claude --resume \(e.id) \(shq(resumePrompt))"
         for a in e.args { c += " " + (a.hasPrefix("--") ? a : shq(a)) }
-        if e.status == "busy" { c += " " + shq(continueWords) }
         return c
     }
-    /// Opens a new iTerm tab and types the command there. Returns what could not be done.
+    /// Opens a NEW iTerm tab (a fresh shell, never a running session) and writes the command there. A session whose
+    /// conversation is already running is skipped, so a second click never opens a copy. Returns what could not be done.
+    /// Tests: CLAUDECTL_TESTDIR prints the command; with CLAUDECTL_ITERM_ECHO=1 too it opens a real tab that only echoes it.
     static func reopen(_ list: [Entry]) -> [String] {
         var notes: [String] = []
+        let live = Set((Core.scan() ?? []).compactMap { Core.sessionFile($0.root.pid)?["sessionId"] as? String })
+        let echo = Core.testDir != nil && ProcessInfo.processInfo.environment["CLAUDECTL_ITERM_ECHO"] == "1"
+        var first = true
         for e in list {
-            let cmd = command(e).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            if Core.testDir != nil { print(command(e)); continue }
+            if live.contains(e.id) { notes.append("\(e.name): already running, not opened again"); continue }
+            let text = echo ? "echo " + shq("CLAUDECTL TEST: " + command(e)) : command(e)
+            let cmd = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            if Core.testDir != nil && !echo { print(command(e)); continue }
+            if first && Core.sh("/usr/bin/pgrep", ["-x", "iTerm2"]).1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Core.sh("/usr/bin/open", ["-a", "iTerm"]); sleep(4)                  // iTerm was not running: let it open its first window
+            }
+            first = false
             let script = """
             tell application "iTerm"
               activate
@@ -234,12 +269,13 @@ enum Reg {
               else
                 tell current window to create tab with default profile
               end if
-              delay 0.6
+              delay 1
               tell current session of current window to write text "\(cmd)"
             end tell
             """
             let (rc, _) = Core.sh("/usr/bin/osascript", ["-e", script], timeout: 30)
-            if rc == 0 { setState([e.id], "reopening") }
+            if rc == 0 && echo { print("test tab opened: " + text) }
+            else if rc == 0 { setState([e.id], "reopening") }
             else { notes.append("\(e.name): iTerm did not take the command. In a terminal: " + command(e)) }
             usleep(900_000)
         }

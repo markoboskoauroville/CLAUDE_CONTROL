@@ -17,3 +17,6 @@ A bare "RUNNING 1" says nothing when several things can be paused. Every word na
 - Do not continue a stopped sibling `-zsh` of a job: it is zsh's holder for the rest of a function.
 - The dummy tree test of v1 had no terminal and no shell above it, so it could not show any of this. Test a terminal thing in a pty.
 - Terminal modes cannot be read from outside, so "restore the modes" is not possible; keeping the terminal with the program (shell held) needs no restore.
+
+## Lesson: a restart is not a close (13.12.2026)
+A shutdown kills the sessions while this app is still alive and watching: v9 wrote them down as "ended" (closed), so after the restart there was nothing to bring back. Catch NSWorkspace.willPowerOffNotification, keep every live session as "interrupted", and stop following ps until the machine is gone. A first prompt for a resumed session goes on the command line (`claude --resume <id> 'prompt'`), placed before variadic options like --add-dir.
