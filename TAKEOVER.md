@@ -47,3 +47,5 @@ Marko: "There will be the first button, a resume session, and then it's going to
 ## v14 (15.12.2026): less processor time
 Every 3 s the app ran `ps` three times and `lsof` three times (watchdog, list, registry), 11 to 17 % of a core. Now `ps` once per look, shared by the three (again only
 after the watchdog resumed something), and `lsof` for the voice server every 30 s, afresh before any pause.
+
+Installed 15.12.2026 in /Applications (the version before: ~/Backups/INPUT_TAPS_2026-12-15).
