@@ -3,7 +3,7 @@
 // which is called Claude Control. And I can pause all the tasks which are happening and also resume them. Play pause button, simple."
 import AppKit
 
-let VERSION = 13
+let VERSION = 14
 let APP_NAME = "Claude Control (Mantra)"
 
 @main
@@ -264,9 +264,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if refreshing { return }
         refreshing = true
         DispatchQueue.global(qos: .utility).async {
-            let notes = self.busy ? [] : Core.watchdog()
-            let s = Core.sessions()
-            let reg = Core.scan().map { Reg.sync($0) }               // the registry is written here, on every change
+            // v14: ps is read once and shown to all three; again only when the watchdog resumed something
+            let look = Core.scan()
+            let notes = self.busy || look == nil ? [] : Core.watchdog(look)
+            let now = notes.isEmpty ? look : Core.scan()
+            let s = now.flatMap { Core.sessions($0) }
+            let reg = now.map { Reg.sync($0) }                       // the registry is written here, on every change
             let held = !Core.loadState().sessions.isEmpty || !Reg.resumable(reg ?? []).isEmpty
             self.say(notes)
             DispatchQueue.main.async {

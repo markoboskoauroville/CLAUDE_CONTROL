@@ -122,10 +122,18 @@ enum Core {
         let c = p.cmd.lowercased()
         return protectedWords.contains { c.contains($0) }
     }
+    /// v14: lsof is asked every 30 s, or at once when a process it named is gone (the voice server is never stopped, so a
+    /// restarted one must be known soon; its command line is protected by name as well).
+    private static let voiceLock = NSLock()
+    private static var voiceSeen: (at: Double, pids: Set<Int32>) = (-100, [])
     static func voiceServerPids() -> Set<Int32> {
         if testDir != nil { return [] }
+        voiceLock.lock(); defer { voiceLock.unlock() }
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - voiceSeen.at < 30, voiceSeen.pids.allSatisfy({ kill($0, 0) == 0 || errno == EPERM }) { return voiceSeen.pids }
         let (_, o) = sh("/usr/sbin/lsof", ["-ti", "tcp:8837", "-sTCP:LISTEN"], timeout: 4)
-        return Set(o.split(separator: "\n").compactMap { Int32($0) })
+        voiceSeen = (now, Set(o.split(separator: "\n").compactMap { Int32($0) }))
+        return voiceSeen.pids
     }
 
     /// One session's processes. `members`: the root (depth 0) and everything below it, protected subtrees left out.
@@ -229,6 +237,7 @@ enum Core {
     @discardableResult
     static func pauseSessions(only: Set<Int32>? = nil, by: String) -> Int {
         lock.lock(); defer { lock.unlock() }
+        voiceLock.lock(); voiceSeen.at = -100; voiceLock.unlock()          // v14: before anything is stopped the voice server is looked up afresh
         guard let first = scan() else { return 0 }
         var st = loadState()
         var count = 0
@@ -318,8 +327,8 @@ enum Core {
     }
 
     // ------------------------------------------------------------ the list, from ps
-    static func sessions() -> [Session]? {
-        guard let trees = scan() else { return nil }
+    static func sessions(_ given: [Tree]? = nil) -> [Session]? {
+        guard let trees = given ?? scan() else { return nil }
         let st = loadState(), seen = loadSeen()
         let newest = trees.map { ttyTyped($0.root.tty) }.max() ?? 0
         let now = Date().timeIntervalSince1970
@@ -343,8 +352,8 @@ enum Core {
 
     /// Run every few seconds by the app (and by `claudectl watchdog`): keeps the files true and ends stops nobody asked for.
     /// Returns the notices to show.
-    static func watchdog() -> [String] {
-        guard let trees = scan() else { return [] }          // ps failed: touch nothing
+    static func watchdog(_ given: [Tree]? = nil) -> [String] {
+        guard let trees = given ?? scan() else { return [] }          // ps failed: touch nothing
         var notes: [String] = []
         var toResume: [(Int32, String)] = []
         lock.lock()

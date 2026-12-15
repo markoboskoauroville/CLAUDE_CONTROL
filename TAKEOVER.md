@@ -43,3 +43,7 @@ Marko: "There will be the first button, a resume session, and then it's going to
 - Nothing starts at login: after a restart the app is opened from the Star, Spotlight, or by the first Claude session (SessionStart hook).
 - CLI: `claudectl command` prints the exact line per kept session; `claudectl mark-restart` does what the shutdown does (tests only, CLAUDECTL_TESTDIR); with CLAUDECTL_TESTDIR and CLAUDECTL_ITERM_ECHO=1, `claudectl reopen all` opens a real iTerm tab that only echoes the line.
 - Checked 13.12.2026: build green, v11 installed and signed; a real Macro Recorder click showed RESUME SESSIONS as the first item (greyed, nothing to reopen while the only session runs); `claudectl mark-restart` on a dummy list kept the live one and the one ended 30 s before, left the one ended an hour before as closed; an echo-only iTerm tab received the exact line with its quoting intact and was closed again. Not yet proven: a real restart. Seen once: two instances started with `open -g -a` were gone a few minutes later with no crash report (cause not found); the app also hides off-screen when the bar is full (its AX position was off every display), Menu Bar Control can bring it back.
+
+## v14 (15.12.2026): less processor time
+Every 3 s the app ran `ps` three times and `lsof` three times (watchdog, list, registry), 11 to 17 % of a core. Now `ps` once per look, shared by the three (again only
+after the watchdog resumed something), and `lsof` for the voice server every 30 s, afresh before any pause.

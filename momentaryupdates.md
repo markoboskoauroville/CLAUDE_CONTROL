@@ -26,3 +26,8 @@
 **Status:** saved first; v11: RESUME SESSIONS is the first menu item; each session reopens in its own iTerm tab and folder with `claude --resume <id> "resume sessions"`; a shutdown/restart keeps every open session to be resumed.
 - "The green thing, green play or whatever pause, whatever is there, needs just to have circle around it in a copper color. So circle it and remove pipes." (15.12.2026) - v12: a 1.5 pt copper ring (#e8a07a, COPPER skin) round the symbol (a pill round longer words), no pipes, no dark band.
 - "for the icon, it is not good this icon when you put circle around the play button. Always for my icons everything must be 100% centered, vertical and horizontal ... even one pixel off is not acceptable." (15.12.2026) - v13: play and pause are drawn shapes (triangle by its centroid, bars by their box) in an 18 pt copper ring centred in a 20 pt band on whole pixels; the alarm turns the ring red instead of adding "!".
+
+## 15.12.2026
+> "Any other suspects which can cause this kind of delays and problems you simply need to check the code and fix the bugs with your worker."
+
+v14: one look at the processes every 3 s instead of three. **Status:** pushed, installed when the master releases the Mac.

@@ -20,3 +20,6 @@ A bare "RUNNING 1" says nothing when several things can be paused. Every word na
 
 ## Lesson: a restart is not a close (13.12.2026)
 A shutdown kills the sessions while this app is still alive and watching: v9 wrote them down as "ended" (closed), so after the restart there was nothing to bring back. Catch NSWorkspace.willPowerOffNotification, keep every live session as "interrupted", and stop following ps until the machine is gone. A first prompt for a resumed session goes on the command line (`claude --resume <id> 'prompt'`), placed before variadic options like --add-dir.
+
+## Lesson: one look, many readers (15.12.2026)
+Functions that each read `ps` for themselves are fine in the CLI and expensive in a 3 s timer. Take the picture once and pass it on.
