@@ -3,7 +3,7 @@
 // which is called Claude Control. And I can pause all the tasks which are happening and also resume them. Play pause button, simple."
 import AppKit
 
-let VERSION = 12
+let VERSION = 13
 let APP_NAME = "Claude Control (Mantra)"
 
 @main
@@ -298,16 +298,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let green = NSColor(red: 0.2, green: 0.82, blue: 0.48, alpha: 1), amber = NSColor(red: 1, green: 0.72, blue: 0.2, alpha: 1)
         let seg: [(String, NSColor)]
-        if n == 0 { seg = back > 0 ? [("⟲ \(back)", amber)] : [("▶", NSColor(white: 0.7, alpha: 1))] }
-        else if p == 0 { seg = [("▶" + (alarm ? "!" : ""), green)] }
-        else if p == n { seg = [("❚❚" + (alarm ? "!" : ""), amber)] }
-        else { seg = [("❚❚ \(p)/\(n)" + (alarm ? "!" : ""), amber)] }       // some paused, some running
+        var sym: StatusBand.Symbol? = nil
+        if n == 0 { if back > 0 { seg = [("⟲ \(back)", amber)] } else { seg = [("▶", NSColor(white: 0.7, alpha: 1))]; sym = .play } }
+        else if p == 0 { seg = [("▶", green)]; sym = .play }
+        else if p == n { seg = [("❚❚", amber)]; sym = .pause }
+        else { seg = [("❚❚ \(p)/\(n)", amber)] }       // some paused, some running
+        band.alarm = alarm                              // v13: the alarm is a red ring, not a "!" that pushes the symbol off centre
+        band.symbol = sym
         band.segments = seg
         guard let button = item.button else { return }
         let w = band.wantedWidth
         if abs(item.length - (w + 6)) > 0.5 { item.length = w + 6 }
-        let h = min(20, max(18, button.bounds.height - 2))
-        band.frame = NSRect(x: 3, y: (button.bounds.height - h) / 2, width: w, height: h)
+        let h: CGFloat = 20                                  // v13: whole points, so the centre lands on a whole pixel at 2x
+        band.frame = NSRect(x: 3, y: ((button.bounds.height - h) / 2).rounded(.down), width: w, height: h)
         button.toolTip = Core.summary(sessions) + (back > 0 ? ". \(back) to bring back." : ".") + " Click: the menu."
     }
 }
