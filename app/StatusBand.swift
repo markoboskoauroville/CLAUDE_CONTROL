@@ -28,18 +28,25 @@ final class StatusBand: NSView {
     private var font: NSFont { .monospacedSystemFont(ofSize: 9.5, weight: .semibold) }
     var wantedWidth: CGFloat {
         let t = (word as NSString).size(withAttributes: [.font: font]).width
-        return ceil(t) + 16 + (locked ? 12 : 0) + 8
+        // v12: a copper ring round the symbol, no pipes: a single symbol sits in a circle, longer words in a pill
+        return max(20, ceil(t) + 12 + (locked ? 12 : 0))
     }
+    /// the copper of the COPPER skin (MANTRA_MANIFEST kits/audio-skins, accent #e8a07a), as on his other menu-bar icons
+    static let copper = NSColor(red: 0xe8 / 255.0, green: 0xa0 / 255.0, blue: 0x7a / 255.0, alpha: 1)
     private func x(_ db: Float, _ track: NSRect) -> CGFloat {
         track.minX + CGFloat(max(0, min(1, (db - StatusBand.floorDB) / -StatusBand.floorDB))) * track.width
     }
     override func draw(_ r: NSRect) {
         guard !segments.isEmpty else { return }
-        HoverCard.drawPipes(in: bounds)
-        let band = bounds.insetBy(dx: 4, dy: 0)
-        NSColor(white: 0, alpha: 0.55).setFill()
-        NSBezierPath(roundedRect: band, xRadius: 6, yRadius: 6).fill()
-        var left: CGFloat = 12
+        // v12 (Marko, 15.12.2026: "The green thing, green play or whatever pause ... needs just to have circle around it in a copper
+        // color. So circle it and remove pipes."): no pipes, no dark band; a 1.5 pt copper ring (a circle round one symbol, a pill
+        // round a longer word)
+        let band = bounds
+        let d = min(band.height, 20) - 2
+        let ring = NSRect(x: (band.width - max(d, band.width - 2)) / 2 + 1, y: (band.height - d) / 2, width: max(d, band.width - 2) - 2 + 2, height: d)
+        let path = NSBezierPath(roundedRect: ring.insetBy(dx: 0.75, dy: 0.75), xRadius: d / 2, yRadius: d / 2)
+        path.lineWidth = 1.5; StatusBand.copper.setStroke(); path.stroke()
+        var left: CGFloat = 0
         if locked, let img = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "keyboard and mouse are off") {
             let cfg = img.withSymbolConfiguration(.init(pointSize: 8, weight: .bold))?.tinted(NSColor(red: 0.91, green: 0.45, blue: 0.23, alpha: 1))
             let s = cfg?.size ?? .zero
@@ -49,7 +56,8 @@ final class StatusBand: NSView {
         let att = NSMutableAttributedString()
         for (t, c) in segments { att.append(NSAttributedString(string: t, attributes: [.font: font, .foregroundColor: c])) }
         let sz = att.size()
-        att.draw(at: NSPoint(x: left, y: (band.height - 3 - sz.height) / 2))
+        let x0 = left > 0 ? left : (band.width - sz.width) / 2 + 0.5        // centred in the ring
+        att.draw(at: NSPoint(x: x0, y: (band.height - sz.height) / 2))
         guard meterDB != nil else { return }      // Claude Control v7: no meter, no hairline, only the symbol
         // the hairline meter on the bottom edge (flipped view: bottom = maxY)
         let track = NSRect(x: band.minX + 7, y: band.maxY - 3, width: max(0, band.width - 14), height: 2)

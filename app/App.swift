@@ -3,7 +3,7 @@
 // which is called Claude Control. And I can pause all the tasks which are happening and also resume them. Play pause button, simple."
 import AppKit
 
-let VERSION = 11
+let VERSION = 12
 let APP_NAME = "Claude Control (Mantra)"
 
 @main
@@ -306,7 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let button = item.button else { return }
         let w = band.wantedWidth
         if abs(item.length - (w + 6)) > 0.5 { item.length = w + 6 }
-        let h = max(18, button.bounds.height - 4)
+        let h = min(20, max(18, button.bounds.height - 2))
         band.frame = NSRect(x: 3, y: (button.bounds.height - h) / 2, width: w, height: h)
         button.toolTip = Core.summary(sessions) + (back > 0 ? ". \(back) to bring back." : ".") + " Click: the menu."
     }

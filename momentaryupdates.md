@@ -24,3 +24,4 @@
 
 13.12.2026, Marko: "With our application, which is still not finished, at the top, Claude Control (Mantra) is not finished with features. Last I requested an update, this, and I'm going to click on that icon. There will be the first button, a resume session, and then it's going to open Claude in iTerm and start everything as we didn't restart. It needs to do as we didn't restart."
 **Status:** saved first; v11: RESUME SESSIONS is the first menu item; each session reopens in its own iTerm tab and folder with `claude --resume <id> "resume sessions"`; a shutdown/restart keeps every open session to be resumed.
+- "The green thing, green play or whatever pause, whatever is there, needs just to have circle around it in a copper color. So circle it and remove pipes." (15.12.2026) - v12: a 1.5 pt copper ring (#e8a07a, COPPER skin) round the symbol (a pill round longer words), no pipes, no dark band.
