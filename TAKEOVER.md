@@ -49,3 +49,6 @@ Every 3 s the app ran `ps` three times and `lsof` three times (watchdog, list, r
 after the watchdog resumed something), and `lsof` for the voice server every 30 s, afresh before any pause.
 
 Installed 15.12.2026 in /Applications (the version before: ~/Backups/INPUT_TAPS_2026-12-15).
+
+## v15 (19.12.2026): Coordinator window
+Marko: "pure mechanical force to run things" (coordinator item of the hub queue). Menu line "Coordinator…" opens app/Coordinator.swift: a dark copper window (Mantra COPPER tokens, on is green) that runs `python3 ~/Developer/claude-code/tools/coord.py` every 3 s and shows its text. No queue logic in Swift. Three buttons: Wake = `coord.py wake` (watchdog --now), Close dead tabs = `coord.py close-dead --do` (idle agent tabs holding no step get "close the project"), Pause all = the menu's own pause (clean pause with the hook, else freeze). Needs the hub checkout at ~/Developer/claude-code.

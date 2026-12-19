@@ -3,7 +3,7 @@
 // which is called Claude Control. And I can pause all the tasks which are happening and also resume them. Play pause button, simple."
 import AppKit
 
-let VERSION = 14
+let VERSION = 15
 let APP_NAME = "Claude Control (Mantra)"
 
 @main
@@ -73,6 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func session(_ m: NSMenuItem) -> Session? { sessions.first { $0.pid == Int32(m.tag) } }
     private func entry(_ m: NSMenuItem) -> Entry? { registry.first { $0.id == (m.representedObject as? String) } }
 
+    @objc func openCoordinator() {       // v15: the Coordinator window (shows `coord`, three buttons)
+        CoordinatorWindow.shared.pauseAll = { [weak self] in
+            if Reg.hookInstalled { self?.cleanPauseAll() } else { self?.freezeAll() }
+        }
+        CoordinatorWindow.shared.show()
+    }
     @objc func cleanPauseAll() { work { Reg.softSet(nil) } }
     @objc func freezeAll() { work { _ = Core.pauseAll(by: "marko") } }
     @objc func doResume() { work { Reg.softClear(nil); self.say(Core.resumeSessions().1); _ = Core.toolsDo(false)() } }
@@ -186,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let done = registry.filter { ($0.reopened ?? 0) > day && ($0.state == "live" || $0.state == "reopening") }
         if !done.isEmpty { add(m, "Reopened " + Core.clock(done.map { $0.reopened! }.max()!) + ": " + done.map { $0.name }.joined(separator: ", "), nil) }
         m.addItem(.separator())
+        add(m, "Coordinator…  (queue, tabs, decisions)", #selector(openCoordinator))
         add(m, Core.summary(sessions) + (pending.isEmpty ? "" : " · \(pending.count) to bring back"), nil)
         for s in sessions {
             let i = NSMenuItem(title: (s.isPaused ? "❚❚  " : "▶  ") + label(s), action: nil, keyEquivalent: "")
