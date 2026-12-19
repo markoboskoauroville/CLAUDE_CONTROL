@@ -54,3 +54,8 @@ Installed 15.12.2026 in /Applications (the version before: ~/Backups/INPUT_TAPS_
 Marko: "pure mechanical force to run things" (coordinator item of the hub queue). Menu line "Coordinator…" opens app/Coordinator.swift: a dark copper window (Mantra COPPER tokens, on is green) that runs `python3 ~/Developer/claude-code/tools/coord.py` every 3 s and shows its text. No queue logic in Swift. Three buttons: Wake = `coord.py wake` (watchdog --now), Close dead tabs = `coord.py close-dead --do` (idle agent tabs holding no step get "close the project"), Pause all = the menu's own pause (clean pause with the hook, else freeze). Needs the hub checkout at ~/Developer/claude-code.
 
 Installed v15 19.12.2026 04:39 in /Applications (v14 kept in ~/Backups/CLAUDE_CONTROL_v14_2026-12-19). Checked: menu "Coordinator…" opened through macro ax-menu; the window showed live coord output (steps, 3 tabs, last decisions) and the buttons Wake / Close dead tabs / Pause all. Buttons not pressed in this check.
+
+## v16 (19.12.2026): the Coordinator is its own app
+The menu line is now "Open Coordinator (Mantra)…": it opens /Applications/Coordinator (Mantra).app (repositories COORDINATOR,
+COORDINATOR_PRIVATE) with --open, which shows its window; only if that app is missing, the old window in app/Coordinator.swift.
+Installed 19.12.2026 07:20 (v15 kept in ~/Backups/CLAUDE_CONTROL_v15_2026-12-19.app). Checked: the line opened the Coordinator window.
