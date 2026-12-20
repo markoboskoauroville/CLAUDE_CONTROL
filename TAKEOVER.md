@@ -59,3 +59,6 @@ Installed v15 19.12.2026 04:39 in /Applications (v14 kept in ~/Backups/CLAUDE_CO
 The menu line is now "Open Coordinator (Mantra)…": it opens /Applications/Coordinator (Mantra).app (repositories COORDINATOR,
 COORDINATOR_PRIVATE) with --open, which shows its window; only if that app is missing, the old window in app/Coordinator.swift.
 Installed 19.12.2026 07:20 (v15 kept in ~/Backups/CLAUDE_CONTROL_v15_2026-12-19.app). Checked: the line opened the Coordinator window.
+
+## RETIRED 21.12.2026
+Retired, functions in Coordinator v6. App quit, login item removed, app moved to the Trash; claudectl and the SessionStart / PreToolUse hooks point at Coordinator. Proven after the removal on a dummy pty session (claudectl and API 8872 pause / resume).
